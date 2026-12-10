@@ -1,5 +1,5 @@
 <!--
-  CAN Analyzer v2.2
+  CAN Analyzer v2.3
   
   Автор: Likus
   Репозиторий: https://github.com/Likus/can-analyzer
@@ -19,7 +19,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>CAN Analyzer v2.2</title>
+    <title>CAN Analyzer v2.3</title>
     <script src="chart.umd.min.js"></script>
     <script src="hammer.min.js"></script>
     <script src="chartjs-plugin-zoom.min.js"></script>
@@ -178,6 +178,61 @@
         .preset-row select { flex: 1; min-width: 120px; }
         .preset-actions { display: flex; gap: 6px; flex-wrap: wrap; }
         .divider { border: none; border-top: 1px solid var(--border); margin: 4px 0; }
+        .dbc-summary { font-size: 0.78rem; color: var(--text-dim); }
+        .dbc-hint { font-size: 0.72rem; color: var(--text-dim); line-height: 1.4; margin-top: 6px; }
+        .modal {
+            position: fixed; inset: 0; background: rgba(0,0,0,0.72);
+            display: flex; align-items: center; justify-content: center;
+            z-index: 2000; padding: 18px;
+        }
+        .modal.hidden { display: none; }
+        .modal-content {
+            background: var(--bg-secondary); border: 1px solid var(--border);
+            border-radius: 12px; width: min(1320px, 100%); max-height: 92vh;
+            display: flex; flex-direction: column; box-shadow: 0 24px 70px rgba(0,0,0,0.55);
+        }
+        .modal-header {
+            display: flex; align-items: center; justify-content: space-between;
+            gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--border);
+        }
+        .modal-header h2 { font-size: 1.05rem; color: var(--accent); }
+        .modal-body { padding: 16px 18px; overflow: auto; display: flex; flex-direction: column; gap: 14px; }
+        .modal-footer {
+            display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap;
+            padding: 12px 18px; border-top: 1px solid var(--border);
+            background: rgba(0,0,0,0.15); border-radius: 0 0 12px 12px;
+        }
+        .dbc-msg {
+            background: var(--bg-primary); border: 1px solid var(--border);
+            border-radius: 8px; padding: 10px 12px; min-width: 1180px;
+        }
+        .dbc-msg-head { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 10px; }
+        .dbc-msg-head .form-group { gap: 2px; }
+        .dbc-msg-head input { padding: 5px 8px; }
+        .dbc-id {
+            font-family: 'Consolas', 'Monaco', monospace; color: var(--accent);
+            background: var(--bg-tertiary); border: 1px solid var(--border);
+            border-radius: 6px; padding: 6px 10px; font-size: 0.85rem; white-space: nowrap;
+        }
+        .dbc-sig-head, .dbc-sig-row {
+            display: grid;
+            grid-template-columns: minmax(110px, 1.2fr) 52px 46px 72px 32px 70px 70px 64px 64px 54px minmax(100px, 1fr) 30px;
+            gap: 4px; align-items: center;
+        }
+        .dbc-sig-head {
+            font-size: 0.68rem; color: var(--text-dim); text-transform: uppercase;
+            letter-spacing: 0.03em; padding: 0 0 4px;
+        }
+        .dbc-sig-row { padding: 2px 0; }
+        .dbc-sig-row input, .dbc-sig-row select {
+            width: 100%; padding: 4px 5px; font-size: 0.74rem; border-radius: 4px;
+        }
+        .dbc-sig-row input[type="number"] { text-align: center; }
+        .dbc-sig-row input[type="checkbox"] {
+            width: 16px; height: 16px; accent-color: var(--accent); justify-self: center;
+        }
+        .dbc-empty { color: var(--text-dim); font-size: 0.8rem; padding: 6px 0; }
+
         .id-list {
             max-height: 150px;
             overflow-y: auto;
@@ -244,7 +299,7 @@
 <body>
 
 <header>
-    <h1>CAN Analyzer v2.2</h1>
+    <h1>CAN Analyzer v2.3</h1>
     <div>
         <span class="status-badge status-wait" id="statusCan">CAN: Ожидание</span>
         <span class="status-badge status-wait" id="statusCsv">CSV: Ожидание</span>
@@ -329,6 +384,27 @@
         <hr class="divider">
 
         <div>
+            <div class="section-title">🧩 DBC-файл</div>
+            <div class="dbc-summary" id="dbcSummary">0 сигналов · 0 сообщений</div>
+            <div class="preset-actions" style="margin-top:8px;">
+                <button class="btn btn-secondary btn-sm" onclick="dbcAddCurrent()" title="Добавить текущий CAN-сигнал в DBC">➕ Текущий</button>
+                <button class="btn btn-secondary btn-sm" onclick="dbcAddAllPresets()" title="Добавить все пресеты в DBC">Из пресетов</button>
+            </div>
+            <div class="preset-actions" style="margin-top:6px;">
+                <button class="btn btn-secondary btn-sm" onclick="openDbcEditor()">Редактор…</button>
+                <button class="btn btn-secondary btn-sm" onclick="document.getElementById('dbcImport').click()">📥 Импорт</button>
+                <button class="btn btn-sm" onclick="exportDbcFile()">📤 Экспорт DBC</button>
+            </div>
+            <input type="file" id="dbcImport" accept=".dbc,text/plain" style="display:none">
+            <div class="dbc-hint">
+                DBC не поддерживает формулы — пресеты с формулой пропускаются.
+                Период и min/max берутся из загруженного CAN-лога.
+            </div>
+        </div>
+
+        <hr class="divider">
+
+        <div>
             <div class="section-title">📊 CSV Данные</div>
             <div class="form-group">
                 <label>Столбец значений</label>
@@ -390,6 +466,33 @@
     </div>
 </div>
 
+<div class="modal hidden" id="dbcModal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h2>🧩 DBC — сообщения и сигналы</h2>
+            <button class="btn btn-secondary btn-sm" onclick="closeDbcEditor()">✕</button>
+        </div>
+        <div class="modal-body">
+            <div class="dbc-hint" style="margin:0;">
+                Имена сообщений и сигналов можно менять. Один CAN ID — одно сообщение.
+                Экспорт проверяет, что сигналы не выходят за DLC.
+                Старт — номер бита DBC: для Big это старший бит (7, 15, 23…), для Little — младший (0, 8, 16…).
+            </div>
+            <div id="dbcStatus" class="dbc-hint" style="margin:0;"></div>
+            <div id="dbcEditor"></div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-secondary" onclick="dbcAddCurrent()">➕ Текущий сигнал</button>
+            <button class="btn btn-secondary" onclick="dbcAddAllPresets()">Из пресетов</button>
+            <button class="btn btn-secondary" onclick="document.getElementById('dbcImport').click()">📥 Импорт DBC</button>
+            <button class="btn btn-secondary" onclick="openDbcEditor()">Обновить</button>
+            <button class="btn" onclick="exportDbcFile()">📤 Экспорт DBC</button>
+            <button class="btn btn-danger" onclick="clearDbcModel()">Очистить</button>
+            <button class="btn btn-secondary" onclick="closeDbcEditor()">Закрыть</button>
+        </div>
+    </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <footer style="
@@ -400,7 +503,7 @@
     border-top: 1px solid var(--border);
     margin-top: 20px;
 ">
-    CAN Analyzer v2.2 | 
+    CAN Analyzer v2.3 | 
     Автор: Likus | 
     <a href="https://github.com/Likus/can-analyzer" style="color: var(--accent); text-decoration: none;">GitHub</a> | 
     Лицензия: MIT
@@ -418,6 +521,8 @@
     let chartInstance = null;
     let savedZoomX = null;
     let presets = {};
+    let dbcModel = { messages: [] };
+    let dbcSignalSeq = 1;
     let rebuildTimer = null;
     let currentTimeMode = 'column'; // 'column' или 'manual'
 
@@ -457,6 +562,14 @@
         });
 
         loadPresetsFromStorage();
+        loadDbcFromStorage();
+        document.getElementById('dbcImport').addEventListener('change', importDbcFile);
+        document.getElementById('dbcModal').addEventListener('click', (e) => {
+            if (e.target === document.getElementById('dbcModal')) closeDbcEditor();
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') closeDbcEditor();
+        });
     });
 
     function scheduleRebuild() {
@@ -785,6 +898,721 @@
         };
         r.readAsText(f);
         e.target.value = '';
+    }
+
+    /* ===================== DBC ===================== */
+    function dbcClampInt(v, def, min, max) {
+        const n = parseInt(v, 10);
+        return isNaN(n) ? def : Math.min(max, Math.max(min, n));
+    }
+    function dbcNumOr(v, def) {
+        const n = parseNum(v);
+        return isNaN(n) ? def : n;
+    }
+    function dbcRound(v) {
+        if (!isFinite(v)) return 0;
+        const r = Math.round(v * 1e6) / 1e6;
+        return Object.is(r, -0) ? 0 : r;
+    }
+    function dbcNewSignalId() {
+        return 's' + (dbcSignalSeq++) + '_' + Date.now().toString(36);
+    }
+    function dbcSave() {
+        try { localStorage.setItem('canAnalyzerDbc', JSON.stringify(dbcModel)); } catch(e) {}
+    }
+    function loadDbcFromStorage() {
+        try {
+            const raw = localStorage.getItem('canAnalyzerDbc');
+            if (raw) {
+                const d = JSON.parse(raw);
+                if (d && Array.isArray(d.messages)) {
+                    dbcModel.messages = d.messages.map(m => ({
+                        id: String(m.id || '').toUpperCase(),
+                        ext: !!m.ext,
+                        name: String(m.name || ('MSG_' + (m.id || ''))),
+                        dlc: dbcClampInt(m.dlc, 8, 1, 8),
+                        periodMs: dbcClampInt(m.periodMs, 100, 0, 600000),
+                        comment: String(m.comment || ''),
+                        signals: Array.isArray(m.signals) ? m.signals.map(s => {
+                            const legacyEndian = s.endian === 'little' ? 'little' : 'big';
+                            const legacyStart = s.startBit != null
+                                ? s.startBit
+                                : (s.startByte != null
+                                    ? (legacyEndian === 'big' ? s.startByte * 8 + 7 : s.startByte * 8)
+                                    : 0);
+                            const legacyLen = s.bitLength != null
+                                ? s.bitLength
+                                : (s.byteCount != null ? s.byteCount * 8 : 8);
+                            return {
+                                id: s.id || dbcNewSignalId(),
+                                name: String(s.name || 'Signal'),
+                                startBit: dbcClampInt(legacyStart, 0, 0, 63),
+                                bitLength: dbcClampInt(legacyLen, 8, 1, 64),
+                                endian: legacyEndian,
+                                signed: !!s.signed,
+                                factor: dbcNumOr(s.factor, 1),
+                                offset: dbcNumOr(s.offset, 0),
+                                min: dbcNumOr(s.min, 0),
+                                max: dbcNumOr(s.max, 0),
+                                unit: String(s.unit || ''),
+                                comment: String(s.comment || '')
+                            };
+                        }) : []
+                    })).filter(m => m.id);
+                }
+            }
+        } catch(e) {}
+        updateDbcSummary();
+    }
+    function updateDbcSummary() {
+        const msgs = dbcModel.messages.length;
+        const sigs = dbcModel.messages.reduce((a, m) => a + m.signals.length, 0);
+        const el = document.getElementById('dbcSummary');
+        if (el) el.textContent = sigs + ' сигнал(ов) · ' + msgs + ' сообщ.';
+    }
+    function dbcUniqueSignalName(msg, base) {
+        const b = String(base || 'Signal').trim() || 'Signal';
+        let name = b, n = 2;
+        while (msg.signals.some(s => s.name === name)) name = b + ' ' + (n++);
+        return name;
+    }
+    function dbcContiguous(bytes) {
+        const a = [...bytes].map(Number).sort((x, y) => x - y);
+        return a.length > 0 && a[0] >= 0 && a[a.length - 1] <= 7 &&
+            a.every((b, i) => i === 0 || b === a[i - 1] + 1);
+    }
+    function dbcFindMessage(idHex, ext) {
+        let m = dbcModel.messages.find(x => x.id === idHex && x.ext === ext);
+        if (!m) {
+            m = { id: idHex, ext: ext, name: 'MSG_' + idHex, dlc: 8, periodMs: 100, comment: '', signals: [] };
+            dbcModel.messages.push(m);
+        }
+        return m;
+    }
+
+    // Битовая карта сигнала в нумерации DBC.
+    // Little/Intel: start — младший бит, дальше биты идут вверх.
+    // Big/Motorola: start — старший бит, дальше вниз до бита 0, затем следующий байт с бита 7.
+    function dbcBitPositions(start, len, endian) {
+        const out = [];
+        if (endian === 'little') {
+            for (let k = 0; k < len; k++) out.push(start + k);
+            return out;
+        }
+        const startByte = Math.floor(start / 8);
+        const startBit = start % 8;
+        const first = Math.min(len, startBit + 1);
+        for (let k = 0; k < first; k++) out.push(startByte * 8 + (startBit - k));
+        let rem = len - first;
+        let byte = startByte + 1;
+        while (rem > 0) {
+            const take = Math.min(8, rem);
+            for (let k = 0; k < take; k++) out.push(byte * 8 + (7 - k));
+            rem -= take;
+            byte++;
+        }
+        return out;
+    }
+    function dbcFitsDlc(start, len, endian, dlc) {
+        if (start < 0 || start > 63 || len < 1 || len > 64) return false;
+        const limit = dlc * 8;
+        for (const bit of dbcBitPositions(start, len, endian)) {
+            if (bit < 0 || bit >= limit) return false;
+        }
+        return true;
+    }
+
+    function calcSignalStats(id, bytes, endian, mult, offset) {
+        const recs = canData.filter(d => d.id === id);
+        const order = endian === 'big' ? [...bytes] : [...bytes].reverse();
+        let min = Infinity, max = -Infinity;
+        for (const d of recs) {
+            let raw = 0;
+            for (const b of order) raw = raw * 256 + (d.bytes[b] || 0);
+            const val = raw * mult + offset;
+            if (val < min) min = val;
+            if (val > max) max = val;
+        }
+        let period = 100;
+        if (recs.length > 1) {
+            const times = recs.map(r => r.time).sort((a, b) => a - b);
+            const deltas = [];
+            for (let i = 1; i < times.length; i++) {
+                const dt = times[i] - times[i - 1];
+                if (dt > 0) deltas.push(dt);
+            }
+            if (deltas.length) {
+                deltas.sort((a, b) => a - b);
+                period = Math.max(1, Math.round(deltas[Math.floor(deltas.length / 2)]));
+            }
+        }
+        if (!isFinite(min) || !isFinite(max) || max < min) {
+            const bits = bytes.length * 8;
+            const rawMax = Math.pow(2, bits) - 1;
+            const a = offset, b = rawMax * mult + offset;
+            min = Math.min(a, b);
+            max = Math.max(a, b);
+        }
+        return { min: dbcRound(min), max: dbcRound(max), period: period };
+    }
+
+    function dbcAddSignalRecord(id, bytes, endian, mult, offset, name, unit, comment) {
+        const sorted = [...bytes].map(Number).sort((a, b) => a - b);
+        if (!dbcContiguous(sorted)) { showToast('Байты должны быть непрерывными (0…7).'); return false; }
+        const idHex = id.toString(16).toUpperCase();
+        const ext = id > 0x7FF;
+        const msg = dbcFindMessage(idHex, ext);
+        const stats = calcSignalStats(id, sorted, endian, mult, offset);
+        const big = endian !== 'little';
+        msg.signals.push({
+            id: dbcNewSignalId(),
+            name: dbcUniqueSignalName(msg, name),
+            startBit: big ? sorted[0] * 8 + 7 : sorted[0] * 8,
+            bitLength: sorted.length * 8,
+            endian: big ? 'big' : 'little',
+            signed: false,
+            factor: dbcRound(mult),
+            offset: dbcRound(offset),
+            min: stats.min,
+            max: stats.max,
+            unit: unit || '',
+            comment: comment || ''
+        });
+        if (stats.period) msg.periodMs = stats.period;
+        dbcSave();
+        updateDbcSummary();
+        return true;
+    }
+
+    function dbcAddCurrent() {
+        const s = getSettings();
+        const id = parseInt(s.canId, 16);
+        if (!s.canId || isNaN(id)) { showToast('Укажите CAN ID.'); return; }
+        if ((s.canFormula || '').trim()) {
+            showToast('DBC не поддерживает формулы. Очистите поле формулы или добавьте сигнал вручную.');
+            return;
+        }
+        const bytes = s.bytes || [];
+        if (!bytes.length) { showToast('Выберите байты сигнала.'); return; }
+        const mult = parseNum(s.canMult), offset = parseNum(s.canOffset);
+        if (isNaN(mult) || isNaN(offset)) { showToast('Некорректный множитель или смещение.'); return; }
+
+        let name = '';
+        const pn = document.getElementById('presetSelect').value;
+        if (pn && presets[pn] && !(presets[pn].canFormula || '').trim() &&
+            parseInt(presets[pn].canId, 16) === id) name = pn;
+        if (!name) name = 'Sig_' + id.toString(16).toUpperCase() + '_' + Math.min(...bytes);
+
+        if (dbcAddSignalRecord(id, bytes, s.endian, mult, offset, name, '', '')) {
+            showToast('Сигнал добавлен в DBC', false);
+            setDbcStatus('');
+            if (!document.getElementById('dbcModal').classList.contains('hidden')) renderDbcEditor();
+        }
+    }
+
+    function dbcAddAllPresets() {
+        const entries = Object.entries(presets);
+        if (!entries.length) { showToast('Нет пресетов.'); return; }
+        let added = 0, skipped = 0;
+        for (const [name, s] of entries) {
+            if ((s.canFormula || '').trim()) { skipped++; continue; }
+            const id = parseInt(s.canId, 16);
+            const bytes = (s.bytes || []).map(Number);
+            const mult = parseNum(s.canMult), offset = parseNum(s.canOffset);
+            if (isNaN(id) || !bytes.length || isNaN(mult) || isNaN(offset) || !dbcContiguous(bytes)) {
+                skipped++; continue;
+            }
+            const sorted = [...bytes].sort((a, b) => a - b);
+            const idHex = id.toString(16).toUpperCase();
+            const ext = id > 0x7FF;
+            const endian = s.endian === 'little' ? 'little' : 'big';
+            const startBit = endian === 'big' ? sorted[0] * 8 + 7 : sorted[0] * 8;
+            const bitLength = sorted.length * 8;
+            const msg = dbcModel.messages.find(m => m.id === idHex && m.ext === ext);
+            if (msg && msg.signals.some(x => x.name === name && x.startBit === startBit &&
+                x.bitLength === bitLength && x.endian === endian &&
+                x.factor === dbcRound(mult) && x.offset === dbcRound(offset))) {
+                skipped++; continue;
+            }
+            if (dbcAddSignalRecord(id, bytes, endian, mult, offset, name, '', 'preset: ' + name)) added++;
+            else skipped++;
+        }
+        updateDbcSummary();
+        setDbcStatus('');
+        if (!document.getElementById('dbcModal').classList.contains('hidden')) renderDbcEditor();
+        showToast(`DBC: добавлено ${added}, пропущено ${skipped} (формулы/пустые/дубли).`, added === 0);
+    }
+
+    function openDbcEditor() {
+        renderDbcEditor();
+        document.getElementById('dbcModal').classList.remove('hidden');
+    }
+    function closeDbcEditor() {
+        document.getElementById('dbcModal').classList.add('hidden');
+    }
+    function clearDbcModel() {
+        if (!dbcModel.messages.length) { showToast('DBC уже пуст.'); return; }
+        if (!confirm('Очистить все сообщения и сигналы DBC?')) return;
+        dbcModel.messages = [];
+        dbcSave();
+        updateDbcSummary();
+        setDbcStatus('');
+        renderDbcEditor();
+        showToast('DBC очищен', false);
+    }
+
+    function dbcDecodeBytes(buf) {
+        const u8 = new Uint8Array(buf);
+        let text = new TextDecoder('utf-8').decode(u8);
+        if (text.includes('\uFFFD')) {
+            try { text = new TextDecoder('windows-1251').decode(u8); } catch(e) {}
+        }
+        return text.replace(/^\uFEFF/, '');
+    }
+    function dbcUnescapeText(s) {
+        return String(s == null ? '' : s).replace(/\\"/g, '"').replace(/\\\\/g, '\\');
+    }
+    function dbcParseNum(v, def) {
+        const t = String(v == null ? '' : v).trim().replace(',', '.');
+        if (!t) return def;
+        if (/^0x/i.test(t)) {
+            const n = parseInt(t.slice(2), 16);
+            return isNaN(n) ? def : n;
+        }
+        const n = parseNum(t);
+        return isNaN(n) ? def : n;
+    }
+    function setDbcStatus(text, isError) {
+        const el = document.getElementById('dbcStatus');
+        if (!el) return;
+        el.textContent = text || '';
+        el.style.color = isError ? 'var(--warning)' : 'var(--text-dim)';
+    }
+
+    function parseDbcModel(text) {
+        const warnings = [];
+        let skipped = 0;
+        const cmBo = new Map(), cmSg = new Map(), cycles = new Map(), floats = new Map();
+        const rawMessages = [];
+        let cur = null;
+
+        for (const rawLine of text.split(/\r?\n/)) {
+            const line = rawLine.trim();
+            if (!line) continue;
+            let m;
+
+            if ((m = line.match(/^BO_\s+(\d+)\s+([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(\d+)\s+(\S+)/))) {
+                const rawId = parseInt(m[1], 10);
+                cur = {
+                    rawId,
+                    id: rawId & 0x1FFFFFFF,
+                    ext: !!(rawId & 0x80000000) || rawId > 0x7FF,
+                    name: m[2],
+                    dlc: parseInt(m[3], 10),
+                    signals: []
+                };
+                rawMessages.push(cur);
+                continue;
+            }
+            if ((m = line.match(/^SG_\s+([A-Za-z_][A-Za-z0-9_]*)\s*(M|m\d+M?)?\s*:\s*(\d+)\s*\|\s*(\d+)\s*@\s*([01])\s*([+-])\s*\(\s*([^,]+?)\s*,\s*([^)]+?)\s*\)\s*\[\s*([^|]*?)\s*\|\s*([^\]]*?)\s*\]\s*"((?:[^"\\]|\\.)*)"\s*(.*)$/))) {
+                if (!cur) continue;
+                cur.signals.push({
+                    name: m[1], mux: m[2] || '',
+                    start: parseInt(m[3], 10), len: parseInt(m[4], 10),
+                    order: +m[5], signed: m[6] === '-',
+                    factor: dbcParseNum(m[7], 1), offset: dbcParseNum(m[8], 0),
+                    min: dbcParseNum(m[9], NaN), max: dbcParseNum(m[10], NaN),
+                    unit: dbcUnescapeText(m[11])
+                });
+                continue;
+            }
+            if ((m = line.match(/^CM_\s+BO_\s+(\d+)\s+"((?:[^"\\]|\\.)*)"\s*;/))) {
+                cmBo.set(parseInt(m[1], 10), dbcUnescapeText(m[2])); continue;
+            }
+            if ((m = line.match(/^CM_\s+SG_\s+(\d+)\s+([A-Za-z_][A-Za-z0-9_]*)\s+"((?:[^"\\]|\\.)*)"\s*;/))) {
+                cmSg.set(parseInt(m[1], 10) + '/' + m[2], dbcUnescapeText(m[3])); continue;
+            }
+            if ((m = line.match(/^BA_\s+"([^"]+)"\s+BO_\s+(\d+)\s+([^;]+);/))) {
+                if (/cycle/i.test(m[1])) cycles.set(parseInt(m[2], 10), dbcParseNum(m[3], 0));
+                continue;
+            }
+            if ((m = line.match(/^SIG_VALTYPE_\s+(\d+)\s+([A-Za-z_][A-Za-z0-9_]*)\s*:\s*([12])\s*;/))) {
+                floats.set(parseInt(m[1], 10) + '/' + m[2], +m[3]); continue;
+            }
+        }
+
+        const byKey = new Map();
+        for (const rm of rawMessages) {
+            if (!(rm.dlc >= 1 && rm.dlc <= 8)) {
+                warnings.push(rm.name + ': DLC ' + rm.dlc + ' — сообщение пропущено (1…8).');
+                skipped++;
+                continue;
+            }
+            const idHex = rm.id.toString(16).toUpperCase();
+            const key = idHex + '|' + (rm.ext ? '1' : '0');
+            let msg = byKey.get(key);
+            if (!msg) {
+                msg = {
+                    id: idHex, ext: rm.ext, name: rm.name,
+                    dlc: rm.dlc,
+                    periodMs: cycles.get(rm.rawId) > 0 ? Math.max(1, Math.round(cycles.get(rm.rawId))) : 100,
+                    comment: cmBo.get(rm.rawId) || '',
+                    signals: []
+                };
+                byKey.set(key, msg);
+            }
+            let imported = 0;
+            for (const s of rm.signals) {
+                if (s.mux) {
+                    warnings.push(rm.name + '.' + s.name + ': мультиплексированный — пропущен.');
+                    skipped++; continue;
+                }
+                if (floats.has(rm.rawId + '/' + s.name)) {
+                    warnings.push(rm.name + '.' + s.name + ': float/double — пропущен.');
+                    skipped++; continue;
+                }
+                if (!(s.len >= 1 && s.len <= 64) || s.start < 0 ||
+                    !dbcFitsDlc(s.start, s.len, s.order === 1 ? 'little' : 'big', rm.dlc)) {
+                    warnings.push(rm.name + '.' + s.name + ': недопустимые биты ' + s.start + '+' + s.len + ' — пропущен.');
+                    skipped++; continue;
+                }
+                const endian = s.order === 1 ? 'little' : 'big';
+                let factor = Number.isFinite(s.factor) && s.factor !== 0 ? s.factor : 1;
+                if (factor === 1 && s.factor === 0) warnings.push(rm.name + '.' + s.name + ': factor 0 заменён на 1.');
+                const offset = Number.isFinite(s.offset) ? s.offset : 0;
+                let min = s.min, max = s.max;
+                if (!Number.isFinite(min) || !Number.isFinite(max) || max < min) {
+                    const rawMin = s.signed ? -(Math.pow(2, s.len - 1)) : 0;
+                    const rawMax = s.signed ? Math.pow(2, s.len - 1) - 1 : Math.pow(2, s.len) - 1;
+                    const a = rawMin * factor + offset;
+                    const b = rawMax * factor + offset;
+                    min = Math.min(a, b);
+                    max = Math.max(a, b);
+                }
+                msg.signals.push({
+                    id: dbcNewSignalId(),
+                    name: dbcUniqueSignalName(msg, s.name),
+                    startBit: s.start,
+                    bitLength: s.len,
+                    endian: s.order === 1 ? 'little' : 'big',
+                    signed: s.signed,
+                    factor: dbcRound(factor),
+                    offset: dbcRound(offset),
+                    min: dbcRound(min),
+                    max: dbcRound(max),
+                    unit: s.unit || '',
+                    comment: cmSg.get(rm.rawId + '/' + s.name) || ''
+                });
+                imported++;
+            }
+            if (!imported) {
+                warnings.push(rm.name + ': нет импортированных сигналов.');
+                skipped++;
+            }
+        }
+
+        const messages = Array.from(byKey.values()).filter(m => m.signals.length);
+        return { messages, warnings, skipped };
+    }
+
+    function importDbcFile(e) {
+        const f = e.target.files[0];
+        e.target.value = '';
+        if (!f) return;
+        const r = new FileReader();
+        r.onload = ev => {
+            try {
+                const text = dbcDecodeBytes(ev.target.result);
+                const parsed = parseDbcModel(text);
+                if (!parsed.messages.length) throw new Error('в DBC не найдено сообщений с сигналами');
+                if (dbcModel.messages.length && !confirm('Заменить текущий DBC данными из файла?')) return;
+                dbcModel.messages = parsed.messages;
+                dbcSave();
+                updateDbcSummary();
+                renderDbcEditor();
+                openDbcEditor();
+                const sigs = parsed.messages.reduce((a, m) => a + m.signals.length, 0);
+                const msg = 'Импортировано: ' + parsed.messages.length + ' сообщений, ' + sigs +
+                    ' сигналов.' + (parsed.skipped ? ' Пропущено: ' + parsed.skipped + '.' : '');
+                setDbcStatus(msg + (parsed.warnings.length ? ' Предупреждений: ' + parsed.warnings.length + ' (наведите для подробностей).' : ''),
+                    parsed.warnings.length > 0);
+                const statusEl = document.getElementById('dbcStatus');
+                if (statusEl) statusEl.title = parsed.warnings.join('\n');
+                showToast('DBC импортирован', false);
+            } catch (err) {
+                alert('Не удалось импортировать DBC:\n' + err.message);
+            }
+        };
+        r.readAsArrayBuffer(f);
+    }
+
+    function renderDbcEditor() {
+        const host = document.getElementById('dbcEditor');
+        host.innerHTML = '';
+        if (!dbcModel.messages.length) {
+            host.innerHTML = '<div class="dbc-empty">Пока пусто. Нажмите «➕ Текущий сигнал» или «Из пресетов».</div>';
+            return;
+        }
+        dbcModel.messages.forEach(msg => {
+            const card = document.createElement('div');
+            card.className = 'dbc-msg';
+            card.innerHTML =
+                '<div class="dbc-msg-head">' +
+                    '<div class="form-group" style="min-width:210px;flex:1;"><label>Сообщение</label>' +
+                        '<input data-msg="name" value="' + escapeXml(msg.name) + '"></div>' +
+                    '<div class="form-group"><label>ID</label><div class="dbc-id">0x' + escapeXml(msg.id) +
+                        (msg.ext ? ' · 29' : '') + '</div></div>' +
+                    '<div class="form-group"><label>DLC</label>' +
+                        '<input type="number" min="1" max="8" data-msg="dlc" value="' + msg.dlc + '" style="width:62px"></div>' +
+                    '<div class="form-group"><label>Период, мс</label>' +
+                        '<input type="number" min="0" max="600000" data-msg="period" value="' + msg.periodMs + '" style="width:96px"></div>' +
+                    '<button class="btn btn-secondary btn-sm" data-act="addsig">＋ сигнал</button>' +
+                    '<button class="btn btn-danger btn-sm" data-act="delmsg" title="Удалить сообщение">✕</button>' +
+                '</div>' +
+                '<div class="dbc-sig-head"><div>Имя</div><div>Старт</div><div>Бит</div><div>Порядок</div>' +
+                    '<div>±</div><div>Множ.</div><div>Смещ.</div><div>Min</div><div>Max</div><div>Ед.</div>' +
+                    '<div>Комментарий</div><div></div></div>' +
+                '<div data-rows></div>';
+            const rows = card.querySelector('[data-rows]');
+            if (!msg.signals.length) {
+                rows.innerHTML = '<div class="dbc-empty">Нет сигналов — «＋ сигнал» или добавьте текущий.</div>';
+            } else {
+                msg.signals.forEach(sig => {
+                    const row = document.createElement('div');
+                    row.className = 'dbc-sig-row';
+                    row.innerHTML =
+                        '<input data-sig="name" value="' + escapeXml(sig.name) + '">' +
+                        '<input type="number" min="0" max="63" data-sig="start" value="' + sig.startBit + '" title="Стартовый бит DBC">' +
+                        '<input type="number" min="1" max="64" data-sig="length" value="' + sig.bitLength + '" title="Длина в битах">' +
+                        '<select data-sig="endian"><option value="big"' + (sig.endian === 'big' ? ' selected' : '') + '>Big</option>' +
+                            '<option value="little"' + (sig.endian === 'little' ? ' selected' : '') + '>Little</option></select>' +
+                        '<input type="checkbox" data-sig="signed"' + (sig.signed ? ' checked' : '') + ' title="Знаковый">' +
+                        '<input type="number" step="any" data-sig="factor" value="' + sig.factor + '">' +
+                        '<input type="number" step="any" data-sig="offset" value="' + sig.offset + '">' +
+                        '<input type="number" step="any" data-sig="min" value="' + sig.min + '">' +
+                        '<input type="number" step="any" data-sig="max" value="' + sig.max + '">' +
+                        '<input data-sig="unit" value="' + escapeXml(sig.unit) + '">' +
+                        '<input data-sig="comment" value="' + escapeXml(sig.comment) + '">' +
+                        '<button class="btn btn-danger btn-sm" data-act="delsig" title="Удалить сигнал">✕</button>';
+                    row.querySelectorAll('[data-sig]').forEach(el => {
+                        const evName = (el.tagName === 'SELECT' || el.type === 'checkbox') ? 'change' : 'input';
+                        el.addEventListener(evName, () => {
+                            const key = el.dataset.sig;
+                            if (key === 'name' || key === 'unit' || key === 'comment') sig[key] = el.value;
+                            else if (key === 'endian') sig.endian = el.value;
+                            else if (key === 'signed') sig.signed = el.checked;
+                            else if (key === 'start') sig.startBit = dbcClampInt(el.value, 0, 0, 63);
+                            else if (key === 'length') sig.bitLength = dbcClampInt(el.value, 1, 1, 64);
+                            else sig[key] = dbcNumOr(el.value, 0);
+                            dbcSave();
+                        });
+                    });
+                    row.querySelector('[data-act="delsig"]').addEventListener('click', () => {
+                        msg.signals = msg.signals.filter(x => x.id !== sig.id);
+                        dbcSave(); updateDbcSummary(); renderDbcEditor();
+                    });
+                    rows.appendChild(row);
+                });
+            }
+            card.querySelector('[data-msg="name"]').addEventListener('input', e => { msg.name = e.target.value; dbcSave(); });
+            card.querySelector('[data-msg="dlc"]').addEventListener('change', e => {
+                msg.dlc = dbcClampInt(e.target.value, 8, 1, 8);
+                e.target.value = msg.dlc; dbcSave();
+            });
+            card.querySelector('[data-msg="period"]').addEventListener('change', e => {
+                msg.periodMs = dbcClampInt(e.target.value, 0, 0, 600000);
+                e.target.value = msg.periodMs; dbcSave();
+            });
+            card.querySelector('[data-act="addsig"]').addEventListener('click', () => {
+                msg.signals.push({
+                    id: dbcNewSignalId(), name: dbcUniqueSignalName(msg, 'Signal'),
+                    startBit: 7, bitLength: 16, endian: 'big', signed: false,
+                    factor: 1, offset: 0, min: 0, max: 65535, unit: '', comment: ''
+                });
+                dbcSave(); updateDbcSummary(); renderDbcEditor();
+            });
+            card.querySelector('[data-act="delmsg"]').addEventListener('click', () => {
+                if (!confirm('Удалить сообщение 0x' + msg.id + ' со всеми сигналами?')) return;
+                dbcModel.messages = dbcModel.messages.filter(x => x !== msg);
+                dbcSave(); updateDbcSummary(); renderDbcEditor();
+            });
+            host.appendChild(card);
+        });
+    }
+
+    function validateDbcModel() {
+        const errors = [], warnings = [];
+        if (!dbcModel.messages.length) { errors.push('Нет сообщений для экспорта.'); return { errors, warnings }; }
+        let total = 0;
+        for (const msg of dbcModel.messages) {
+            const id = parseInt(msg.id, 16);
+            if (isNaN(id) || id < 0 || id > 0x1FFFFFFF) {
+                errors.push('Сообщение «' + msg.name + '»: некорректный ID.');
+                continue;
+            }
+            const dlc = dbcClampInt(msg.dlc, 8, 1, 8);
+            if (dlc !== msg.dlc) warnings.push('Сообщение «' + msg.name + '»: DLC скорректирован до ' + dlc + '.');
+            if (!msg.signals.length) { warnings.push('Сообщение 0x' + msg.id + ' без сигналов — пропущено.'); continue; }
+            const used = new Map();
+            for (const sig of msg.signals) {
+                total++;
+                if (!String(sig.name || '').trim()) errors.push('0x' + msg.id + ': пустое имя сигнала.');
+                const start = dbcClampInt(sig.startBit, 0, 0, 63);
+                const len = dbcClampInt(sig.bitLength, 1, 1, 64);
+                const endian = sig.endian === 'little' ? 'little' : 'big';
+                if (!dbcFitsDlc(start, len, endian, dlc)) {
+                    errors.push('0x' + msg.id + ' / ' + sig.name + ': сигнал выходит за DLC ' + dlc + ' (' +
+                        start + '+' + len + ' бит).');
+                }
+                if (isNaN(parseNum(sig.factor))) errors.push('0x' + msg.id + ' / ' + sig.name + ': некорректный множитель.');
+                if (isNaN(parseNum(sig.offset))) errors.push('0x' + msg.id + ' / ' + sig.name + ': некорректное смещение.');
+                for (const bit of dbcBitPositions(start, len, endian)) {
+                    if (used.has(bit)) warnings.push('0x' + msg.id + ': бит ' + bit + ' используется и в «' +
+                        used.get(bit) + '», и в «' + sig.name + '».');
+                    else used.set(bit, sig.name);
+                }
+            }
+        }
+        if (!total) errors.push('Нет сигналов для экспорта.');
+        return { errors, warnings };
+    }
+
+    const DBC_TRANSLIT = {
+        'а':'a','б':'b','в':'v','г':'g','д':'d','е':'e','ё':'e','ж':'zh','з':'z','и':'i','й':'y',
+        'к':'k','л':'l','м':'m','н':'n','о':'o','п':'p','р':'r','с':'s','т':'t','у':'u','ф':'f',
+        'х':'h','ц':'c','ч':'ch','ш':'sh','щ':'sch','ъ':'','ы':'y','ь':'','э':'e','ю':'yu','я':'ya'
+    };
+    function dbcTranslit(s) {
+        let out = '';
+        for (const ch of String(s == null ? '' : s)) {
+            const low = ch.toLowerCase();
+            const tr = DBC_TRANSLIT[low];
+            if (tr === undefined) out += ch;
+            else out += (ch === low ? tr : tr.charAt(0).toUpperCase() + tr.slice(1));
+        }
+        return out;
+    }
+    function dbcIdent(src, fallback, used) {
+        let s = dbcTranslit(src).replace(/[^A-Za-z0-9_]/g, '_').replace(/_+/g, '_').replace(/^_+|_+$/g, '');
+        if (!s) s = fallback;
+        if (/^\d/.test(s)) s = '_' + s;
+        s = s.slice(0, 32);
+        let base = s, n = 2;
+        while (used.has(s)) s = base.slice(0, 28) + '_' + (n++);
+        used.add(s);
+        return s;
+    }
+    function dbcEscape(s) {
+        return String(s == null ? '' : s).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\r?\n/g, ' ');
+    }
+    function dbcNumOut(v) {
+        if (!isFinite(v)) return '0';
+        const t = String(v);
+        if (/e/i.test(t)) return v.toFixed(9).replace(/0+$/, '').replace(/\.$/, '');
+        return t === '-0' ? '0' : t;
+    }
+
+    function buildDbcText() {
+        const warnings = [];
+        const usedMsgs = new Set();
+        const lines = [];
+        let msgCount = 0, sigCount = 0;
+
+        lines.push('VERSION ""', '', '', 'NS_ :');
+        lines.push('\tNS_DESC_', '\tCM_', '\tBA_DEF_', '\tBA_', '\tVAL_', '\tCAT_DEF_', '\tCAT_',
+            '\tFILTER', '\tBA_DEF_DEF_', '\tEV_DATA_', '\tENVVAR_DATA_', '\tSGTYPE_', '\tSGTYPE_VAL_',
+            '\tBA_DEF_SGTYPE_', '\tBA_SGTYPE_', '\tSIG_TYPE_REF_', '\tVAL_TABLE_', '\tSIG_GROUP_',
+            '\tSIG_VALTYPE_', '\tSIGTYPE_VALTYPE_', '\tBO_TX_BU_', '\tBA_DEF_REL_', '\tBA_REL_',
+            '\tBA_DEF_DEF_REL_', '\tBU_SG_REL_', '\tBU_EV_REL_', '\tBU_BO_REL_', '\tSG_MUL_VAL_');
+        lines.push('', 'BS_:', '', 'BU_: ECU', '');
+        lines.push('BA_DEF_ BO_ "GenMsgCycleTime" INT 0 600000;');
+        lines.push('BA_DEF_DEF_ "GenMsgCycleTime" 0;', '');
+
+        for (const msg of dbcModel.messages) {
+            if (!msg.signals.length) continue;
+            const id = parseInt(msg.id, 16);
+            if (isNaN(id)) continue;
+            const dlc = dbcClampInt(msg.dlc, 8, 1, 8);
+            const rawId = msg.ext ? ((id | 0x80000000) >>> 0) : id;
+            const mName = dbcIdent(msg.name || ('MSG_' + msg.id), 'MSG_' + msg.id, usedMsgs);
+            lines.push('BO_ ' + rawId + ' ' + mName + ': ' + dlc + ' ECU');
+
+            const usedSigs = new Set();
+            for (const sig of msg.signals) {
+                const startBit = dbcClampInt(sig.startBit, 0, 0, 63);
+                const bits = dbcClampInt(sig.bitLength, 1, 1, 64);
+                const endian = sig.endian === 'little' ? 'little' : 'big';
+                if (!dbcFitsDlc(startBit, bits, endian, dlc)) {
+                    warnings.push('0x' + msg.id + ' / ' + sig.name + ': сигнал выходит за DLC — пропущен.');
+                    continue;
+                }
+                const factor = dbcNumOr(sig.factor, 1);
+                const offset = dbcNumOr(sig.offset, 0);
+                const order = endian === 'little' ? '1' : '0';
+                const sign = sig.signed ? '-' : '+';
+                const sName = dbcIdent(sig.name, 'SIG', usedSigs);
+
+                let min = dbcNumOr(sig.min, NaN);
+                let max = dbcNumOr(sig.max, NaN);
+                if (!isFinite(min) || !isFinite(max) || max < min) {
+                    const rawMin = sig.signed ? -(Math.pow(2, bits - 1)) : 0;
+                    const rawMax = sig.signed ? Math.pow(2, bits - 1) - 1 : Math.pow(2, bits) - 1;
+                    const a = rawMin * factor + offset;
+                    const b = rawMax * factor + offset;
+                    min = Math.min(a, b);
+                    max = Math.max(a, b);
+                }
+
+                lines.push(' SG_ ' + sName + ' : ' + startBit + '|' + bits + '@' + order + sign + ' (' +
+                    dbcNumOut(factor) + ',' + dbcNumOut(offset) + ') [' +
+                    dbcNumOut(min) + '|' + dbcNumOut(max) + '] "' + dbcEscape(sig.unit) + '" ECU');
+
+                const cm = [];
+                if (sig.comment) cm.push(String(sig.comment));
+                if (sig.name !== sName) cm.push('orig: ' + sig.name);
+                if (cm.length) lines.push('CM_ SG_ ' + rawId + ' ' + sName + ' "' + dbcEscape(cm.join('; ')) + '";');
+                sigCount++;
+            }
+
+            const note = String(msg.comment || 'CAN Analyzer v2.3').trim();
+            lines.push('CM_ BO_ ' + rawId + ' "' + dbcEscape(note) + '";');
+            if (msg.periodMs > 0) lines.push('BA_ "GenMsgCycleTime" BO_ ' + rawId + ' ' + msg.periodMs + ';');
+            lines.push('');
+            msgCount++;
+        }
+        return { text: lines.join('\n') + '\n', warnings, msgCount, sigCount };
+    }
+
+    function exportDbcFile() {
+        const v = validateDbcModel();
+        if (v.errors.length) {
+            alert('DBC не экспортирован:\n\n' + v.errors.slice(0, 12).join('\n') +
+                (v.errors.length > 12 ? '\n…' : ''));
+            return;
+        }
+        const res = buildDbcText();
+        if (!res.msgCount) { showToast('Нет сообщений с сигналами для экспорта.'); return; }
+
+        const blob = new Blob([res.text], { type: 'text/plain;charset=utf-8' });
+        const a = document.createElement('a');
+        const d = new Date();
+        const stamp = d.getFullYear() +
+            String(d.getMonth() + 1).padStart(2, '0') +
+            String(d.getDate()).padStart(2, '0') + '_' +
+            String(d.getHours()).padStart(2, '0') +
+            String(d.getMinutes()).padStart(2, '0');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'can_analyzer_' + stamp + '.dbc';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+
+        const allWarn = v.warnings.concat(res.warnings);
+        if (allWarn.length) {
+            alert('DBC сохранён.\n\nПредупреждения:\n' + allWarn.slice(0, 12).join('\n') +
+                (allWarn.length > 12 ? '\n…' : ''));
+        } else {
+            showToast(`DBC: ${res.msgCount} сообщений, ${res.sigCount} сигналов`, false);
+        }
     }
 
     function getCurrentZoomX() {
