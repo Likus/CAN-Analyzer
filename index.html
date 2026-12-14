@@ -2,7 +2,7 @@
   CAN Analyzer v2.3
   
   Автор: Likus
-  Репозиторий: https://github.com/Likus/can-analyzer
+  Репозиторий: https://github.com/Likus/CAN-Analyzer
   Лицензия: MIT License
   
   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
@@ -333,6 +333,7 @@
             <div class="preset-actions" style="margin-top:6px;">
                 <button class="btn btn-secondary btn-sm" onclick="exportPresetsXML()">📤 Экспорт XML</button>
                 <button class="btn btn-secondary btn-sm" onclick="document.getElementById('xmlImport').click()">📥 Импорт XML</button>
+                <button class="btn btn-danger btn-sm" onclick="deleteAllPresets()" title="Удалить все пресеты">🗑 Удалить все</button>
                 <input type="file" id="xmlImport" accept=".xml" style="display:none">
             </div>
         </div>
@@ -389,6 +390,7 @@
             <div class="preset-actions" style="margin-top:8px;">
                 <button class="btn btn-secondary btn-sm" onclick="dbcAddCurrent()" title="Добавить текущий CAN-сигнал в DBC">➕ Текущий</button>
                 <button class="btn btn-secondary btn-sm" onclick="dbcAddAllPresets()" title="Добавить все пресеты в DBC">Из пресетов</button>
+                <button class="btn btn-secondary btn-sm" onclick="dbcSignalsToPresets()" title="Добавить все сигналы DBC в пресеты">📊 В пресеты</button>
             </div>
             <div class="preset-actions" style="margin-top:6px;">
                 <button class="btn btn-secondary btn-sm" onclick="openDbcEditor()">Редактор…</button>
@@ -484,6 +486,7 @@
         <div class="modal-footer">
             <button class="btn btn-secondary" onclick="dbcAddCurrent()">➕ Текущий сигнал</button>
             <button class="btn btn-secondary" onclick="dbcAddAllPresets()">Из пресетов</button>
+            <button class="btn btn-secondary" onclick="dbcSignalsToPresets()" title="Добавить все сигналы DBC в пресеты">📊 В пресеты</button>
             <button class="btn btn-secondary" onclick="document.getElementById('dbcImport').click()">📥 Импорт DBC</button>
             <button class="btn btn-secondary" onclick="openDbcEditor()">Обновить</button>
             <button class="btn" onclick="exportDbcFile()">📤 Экспорт DBC</button>
@@ -505,7 +508,7 @@
 ">
     CAN Analyzer v2.3 | 
     Автор: Likus | 
-    <a href="https://github.com/Likus/can-analyzer" style="color: var(--accent); text-decoration: none;">GitHub</a> | 
+    <a href="https://github.com/Likus/CAN-Analyzer" style="color: var(--accent); text-decoration: none;">GitHub</a> | 
     Лицензия: MIT
     <br>
     <span style="color: #666; font-size: 0.7rem;">
@@ -823,6 +826,16 @@
         savePresetsToStorage();
         refreshPresetList();
         showToast(`Пресет "${name}" удалён`, false);
+    }
+
+    function deleteAllPresets() {
+        const names = Object.keys(presets);
+        if (!names.length) { showToast("Пресетов нет", true); return; }
+        if (!confirm(`Удалить все пресеты (${names.length})?`)) return;
+        presets = {};
+        savePresetsToStorage();
+        refreshPresetList();
+        showToast(`Удалено пресетов: ${names.length}`, false);
     }
 
     function refreshPresetList() {
@@ -1315,35 +1328,151 @@
         return { messages, warnings, skipped };
     }
 
+    function readDbcFile(file, onParsed) {
+        const r = new FileReader();
+        r.onload = ev => {
+            let parsed;
+            try {
+                parsed = parseDbcModel(dbcDecodeBytes(ev.target.result));
+                if (!parsed.messages.length) throw new Error('в DBC не найдено сообщений с сигналами');
+            } catch (err) {
+                alert('Не удалось прочитать DBC:\n' + err.message);
+                return;
+            }
+            onParsed(parsed);
+        };
+        r.readAsArrayBuffer(file);
+    }
+
     function importDbcFile(e) {
         const f = e.target.files[0];
         e.target.value = '';
         if (!f) return;
-        const r = new FileReader();
-        r.onload = ev => {
-            try {
-                const text = dbcDecodeBytes(ev.target.result);
-                const parsed = parseDbcModel(text);
-                if (!parsed.messages.length) throw new Error('в DBC не найдено сообщений с сигналами');
-                if (dbcModel.messages.length && !confirm('Заменить текущий DBC данными из файла?')) return;
-                dbcModel.messages = parsed.messages;
-                dbcSave();
-                updateDbcSummary();
-                renderDbcEditor();
-                openDbcEditor();
-                const sigs = parsed.messages.reduce((a, m) => a + m.signals.length, 0);
-                const msg = 'Импортировано: ' + parsed.messages.length + ' сообщений, ' + sigs +
-                    ' сигналов.' + (parsed.skipped ? ' Пропущено: ' + parsed.skipped + '.' : '');
-                setDbcStatus(msg + (parsed.warnings.length ? ' Предупреждений: ' + parsed.warnings.length + ' (наведите для подробностей).' : ''),
-                    parsed.warnings.length > 0);
-                const statusEl = document.getElementById('dbcStatus');
-                if (statusEl) statusEl.title = parsed.warnings.join('\n');
-                showToast('DBC импортирован', false);
-            } catch (err) {
-                alert('Не удалось импортировать DBC:\n' + err.message);
+        readDbcFile(f, parsed => {
+            if (dbcModel.messages.length && !confirm('Заменить текущий DBC данными из файла?')) return;
+            dbcModel.messages = parsed.messages;
+            dbcSave();
+            updateDbcSummary();
+            renderDbcEditor();
+            openDbcEditor();
+            const pr = addDbcSignalsToPresets();
+            const sigs = parsed.messages.reduce((a, m) => a + m.signals.length, 0);
+            const msg = 'Импортировано: ' + parsed.messages.length + ' сообщений, ' + sigs +
+                ' сигналов.' + (parsed.skipped ? ' Пропущено: ' + parsed.skipped + '.' : '') +
+                (pr.added ? ' В пресеты добавлено: ' + pr.added + '.' : '');
+            setDbcStatus(msg + (parsed.warnings.length ? ' Предупреждений: ' + parsed.warnings.length + ' (наведите для подробностей).' : ''),
+                parsed.warnings.length > 0);
+            const statusEl = document.getElementById('dbcStatus');
+            if (statusEl) statusEl.title = parsed.warnings.join('\n');
+            showToast(pr.added ? 'DBC импортирован · пресетов +' + pr.added : 'DBC импортирован', false);
+        });
+    }
+
+    function dbcSignalBytes(sig) {
+        const bits = dbcBitPositions(sig.startBit, sig.bitLength, sig.endian);
+        return [...new Set(bits.map(b => Math.floor(b / 8)))].sort((a, b) => a - b);
+    }
+
+    // Формула для пресета, если сигнал нельзя описать обычным выбором байт
+    // (подбайтовые биты или знаковый сигнал).
+    function dbcSignalFormula(sig) {
+        const len = sig.bitLength;
+        const aligned = len % 8 === 0 &&
+            (sig.endian === 'little' ? sig.startBit % 8 === 0 : sig.startBit % 8 === 7);
+        let raw;
+        if (aligned) {
+            const first = Math.floor(sig.startBit / 8);
+            const count = len / 8;
+            const terms = [];
+            for (let i = 0; i < count; i++) {
+                const byte = first + i;
+                const shift = sig.endian === 'little' ? 8 * i : 8 * (count - 1 - i);
+                terms.push(shift ? `b${byte}*${Math.pow(2, shift)}` : `b${byte}`);
             }
+            raw = '(' + terms.join(' + ') + ')';
+        } else {
+            const bits = dbcBitPositions(sig.startBit, len, sig.endian);
+            const terms = bits.map((abs, i) => {
+                const byte = Math.floor(abs / 8);
+                const bit = abs % 8;
+                const shift = sig.endian === 'little' ? i : len - 1 - i;
+                return `(((b${byte}>>${bit})&1)*${Math.pow(2, shift)})`;
+            });
+            raw = '(' + terms.join(' + ') + ')';
+        }
+        if (sig.signed) {
+            const half = Math.pow(2, len - 1);
+            const full = Math.pow(2, len);
+            raw = `((${raw}) >= ${half} ? (${raw}) - ${full} : (${raw}))`;
+        }
+        return `(${raw})*(${dbcNumOut(sig.factor)})+(${dbcNumOut(sig.offset)})`;
+    }
+
+    function dbcSignalPreset(msg, sig) {
+        const aligned = sig.bitLength % 8 === 0 &&
+            (sig.endian === 'little' ? sig.startBit % 8 === 0 : sig.startBit % 8 === 7);
+        if (aligned && !sig.signed) {
+            return {
+                canId: msg.id, bytes: dbcSignalBytes(sig), endian: sig.endian,
+                canMult: dbcNumOut(sig.factor), canOffset: dbcNumOut(sig.offset), canFormula: ''
+            };
+        }
+        return {
+            canId: msg.id, bytes: [], endian: sig.endian,
+            canMult: dbcNumOut(sig.factor), canOffset: dbcNumOut(sig.offset),
+            canFormula: dbcSignalFormula(sig)
         };
-        r.readAsArrayBuffer(f);
+    }
+
+    function samePreset(a, b) {
+        return String(a.canId || '').toUpperCase() === String(b.canId || '').toUpperCase() &&
+            (a.bytes || []).join(',') === (b.bytes || []).join(',') &&
+            (a.endian || 'big') === (b.endian || 'big') &&
+            parseFloat(a.canMult ?? 1) === parseFloat(b.canMult ?? 1) &&
+            parseFloat(a.canOffset ?? 0) === parseFloat(b.canOffset ?? 0) &&
+            String(a.canFormula || '').replace(/\s+/g, '') === String(b.canFormula || '').replace(/\s+/g, '');
+    }
+
+    // Превращает сигналы из DBC в пресеты, чтобы их можно было выбрать и построить на графике.
+    // Существующие пресеты не перезаписываются, одинаковые пропускаются.
+    function addDbcSignalsToPresets() {
+        let added = 0, existed = 0;
+        dbcModel.messages.forEach(msg => {
+            msg.signals.forEach(sig => {
+                const p = dbcSignalPreset(msg, sig);
+                let name = sig.name;
+                if (presets[name]) {
+                    if (samePreset(presets[name], p)) { existed++; return; }
+                    const qualified = msg.name + '.' + sig.name;
+                    name = qualified;
+                    let n = 2;
+                    while (presets[name] && !samePreset(presets[name], p)) {
+                        name = qualified + ' (' + (n++) + ')';
+                    }
+                }
+                if (presets[name]) { existed++; return; }
+                presets[name] = p;
+                added++;
+            });
+        });
+        if (added) {
+            savePresetsToStorage();
+            refreshPresetList();
+        }
+        return { added, existed };
+    }
+
+    function dbcSignalsToPresets() {
+        if (!dbcModel.messages.length) { showToast('DBC пуст.', true); return; }
+        const res = addDbcSignalsToPresets();
+        if (res.added) {
+            const msg = 'В пресеты добавлено: ' + res.added +
+                (res.existed ? ', уже было: ' + res.existed : '') + '.';
+            setDbcStatus(msg, false);
+            showToast('Пресеты: +' + res.added, false);
+        } else {
+            showToast('Все сигналы DBC уже есть в пресетах', true);
+        }
     }
 
     function renderDbcEditor() {
@@ -1723,6 +1852,29 @@
         renderChart(canPlot, csvPlot);
     }
 
+    // CAN и CSV могут иметь разный шаг и смещение времени, поэтому режим 'index'
+    // показывает для второго графика точку с тем же номером, а не с тем же временем.
+    // nearestX ищет в каждом датасете ближайшую по оси X точку.
+    if (Chart.Interaction && Chart.Interaction.modes) {
+        Chart.Interaction.modes.nearestX = function(chart, e, options, useFinalPosition) {
+            const pos = Chart.helpers.getRelativePosition(e, chart);
+            const items = [];
+            chart.getSortedVisibleDatasetMetas().forEach(meta => {
+                let best = null, bestDist = Infinity;
+                meta.data.forEach((el, index) => {
+                    if (el.skip) return;
+                    const dist = Math.abs(el.getProps(['x'], useFinalPosition).x - pos.x);
+                    if (dist < bestDist) {
+                        bestDist = dist;
+                        best = { element: el, datasetIndex: meta.index, index };
+                    }
+                });
+                if (best) items.push(best);
+            });
+            return items;
+        };
+    }
+
     function renderChart(canPts, csvPts) {
         const ctx = document.getElementById('mainChart').getContext('2d');
         if (chartInstance) chartInstance.destroy();
@@ -1745,7 +1897,7 @@
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
-                interaction: { mode: 'index', intersect: false },
+                interaction: { mode: 'nearestX', intersect: false },
                 plugins: {
                     legend: { labels: { color: '#e0e0e0' } },
                     tooltip: {
